@@ -1,6 +1,8 @@
 # Release Audit
 
-Status: release preparation complete; public release and GitHub push were not performed.
+Status: final independent-audit fixes applied; public release and GitHub push were not performed.
+
+Current Windows authoritative commit: `89a979ee9ef6a601b2cc3f07803ca8860fd4ca9d`.
 
 ## Scope and source integrity
 
@@ -32,6 +34,12 @@ Status: release preparation complete; public release and GitHub push were not pe
 | Real DRAM histogram artifact | PASS; empty samples are represented explicitly |
 | Real multicore fairness artifact | PASS; solo/shared pairing retained |
 | End-to-end demo | PASS; one RISC-V run produced stats, report and diagnostics |
+| Cache invalidation attribution fix | PASS in source review; replacement path is explicit and non-replacement invalidations have a separate counter |
+| CacheBlk move lifecycle fix | PASS in source review and Python-independent test source; compiled GTest requires the unavailable clean-build dependencies |
+| Run identity hardening | PASS, covered by runner tests |
+| Scientific-notation histogram regression | PASS, covered by runner tests and real 54,046-sample stats |
+| Bank×Requestor diagnostic naming | PASS, no core-level claim without mapping |
+| Clean WSL2 RISC-V rebuild | BLOCKED; `scons`/`SCons` unavailable and sudo requires a password |
 | Full gem5 unit-test suite | NOT RUN (out of scope) |
 | ALL-ISA build | NOT RUN (out of scope) |
 | GitHub push/release | NOT RUN (explicitly deferred) |

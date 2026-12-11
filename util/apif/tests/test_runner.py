@@ -1,4 +1,5 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -87,6 +88,23 @@ class RunnerTests(unittest.TestCase):
             Path.cwd(), {**params, "maxinsts": 200}, command))
         self.assertNotEqual(base, _experiment_run_id(
             Path.cwd(), params, ["gem5.opt", "--maxinsts=200"]))
+
+    def test_run_id_changes_when_git_source_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "audit@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "audit"], cwd=root, check=True)
+            source = root / "workload.bin"
+            source.write_bytes(b"one")
+            subprocess.run(["git", "add", "workload.bin"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=root, check=True)
+            params = {"policy": "LRU"}
+            command = ["workload.bin"]
+            first = _experiment_run_id(root, params, command)
+            source.write_bytes(b"two")
+            second = _experiment_run_id(root, params, command)
+            self.assertNotEqual(first, second)
 
     def test_matrix_expansion(self):
         self.assertEqual(len(_expand({"matrix": {"cache": ["lru", "brrip"], "pf": [0, 1]}})), 4)
