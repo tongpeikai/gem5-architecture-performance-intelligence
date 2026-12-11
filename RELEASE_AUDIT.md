@@ -2,7 +2,8 @@
 
 Status: final independent-audit fixes applied; public release and GitHub push were not performed.
 
-Current Windows authoritative commit: `6f7e8076ba388461c6d6d5bbc3d34712e63ba614`.
+The authoritative commit and tree are recorded in the accompanying Git audit
+material; this document intentionally avoids duplicating a mutable hash.
 
 ## Scope and source integrity
 
