@@ -52,6 +52,9 @@ Source('noncoherent_cache.cc')
 Source('write_queue.cc')
 Source('write_queue_entry.cc')
 
+GTest('cache_blk.test', 'cache_blk.cc', 'cache_blk.test.cc',
+    with_tag('gem5 simobject'))
+
 DebugFlag('Cache')
 DebugFlag('CacheComp')
 DebugFlag('CachePort')

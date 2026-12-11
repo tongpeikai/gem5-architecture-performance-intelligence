@@ -180,8 +180,9 @@ class CacheBlk : public TaggedEntry
         copyTagsFrom(other);
         setValid();
 
-        if (other.wasPrefetched()) {
+        if (other.wasPrefetchFilled()) {
             setPrefetched(other.getPrefetchFillTick());
+            _demandUseCount = other.demandUseCount();
         }
         setCoherenceBits(other.coherence);
         setTaskId(other.getTaskId());
@@ -205,6 +206,8 @@ class CacheBlk : public TaggedEntry
         TaggedEntry::invalidate();
 
         clearPrefetched();
+        _prefetchFilled = false;
+        _demandUseCount = 0;
         clearCoherenceBits(AllBits);
 
         setTaskId(context_switch_task_id::Unknown);
@@ -262,8 +265,14 @@ class CacheBlk : public TaggedEntry
     void setPrefetched(Tick fill_tick = 0)
     {
         _prefetched = true;
+        _prefetchFilled = true;
+        _demandUseCount = 0;
         _prefetchFillTick = fill_tick;
     }
+
+    bool wasPrefetchFilled() const { return _prefetchFilled; }
+    uint32_t demandUseCount() const { return _demandUseCount; }
+    void recordDemandUse() { ++_demandUseCount; }
 
     Tick getPrefetchFillTick() const { return _prefetchFillTick; }
 
@@ -514,6 +523,8 @@ class CacheBlk : public TaggedEntry
     /** Whether this block is an unaccessed hardware prefetch. */
     bool _prefetched = 0;
     Tick _prefetchFillTick = 0;
+    bool _prefetchFilled = false;
+    uint32_t _demandUseCount = 0;
 };
 
 /**

@@ -505,6 +505,8 @@ BaseCache::recvTimingReq(PacketPtr pkt)
                     pkt->getAddr(), pkt->isSecure() ? "s" : "ns");
             blk->clearPrefetched();
         }
+        if (blk && pkt->req && !pkt->req->isPrefetch())
+            blk->recordDemandUse();
 
         handleTimingReqHit(pkt, blk, request_time);
     } else {
@@ -1726,6 +1728,19 @@ BaseCache::allocateBlock(const PacketPtr pkt, PacketList &writebacks)
 void
 BaseCache::invalidateBlock(CacheBlk *blk)
 {
+    if (blk->isValid()) {
+        if (blk->wasPrefetchFilled()) {
+            stats.prefetchFilledEvictions++;
+            if (blk->demandUseCount())
+                stats.prefetchUsedEvictions++;
+        } else {
+            stats.demandFilledEvictions++;
+        }
+        if (blk->demandUseCount())
+            stats.reusedEvictions++;
+        if (blk->wasPrefetched())
+            stats.prefetchUnusedEvictions++;
+    }
     // If block is still marked as prefetched, then it hasn't been used
     if (blk->wasPrefetched()) {
         prefetcher->prefetchUnused();
@@ -2333,6 +2348,16 @@ BaseCache::CacheStats::CacheStats(BaseCache &c)
              "average overall mshr uncacheable latency"),
     ADD_STAT(replacements, statistics::units::Count::get(),
              "number of replacements"),
+    ADD_STAT(demandFilledEvictions, statistics::units::Count::get(),
+             "evictions of blocks filled by demand"),
+    ADD_STAT(prefetchFilledEvictions, statistics::units::Count::get(),
+             "evictions of blocks filled by prefetch"),
+    ADD_STAT(prefetchUsedEvictions, statistics::units::Count::get(),
+             "evictions of prefetch-filled blocks used by demand"),
+    ADD_STAT(prefetchUnusedEvictions, statistics::units::Count::get(),
+             "evictions of prefetch-filled blocks unused by demand"),
+    ADD_STAT(reusedEvictions, statistics::units::Count::get(),
+             "evictions of blocks with at least one demand reuse"),
     ADD_STAT(dataExpansions, statistics::units::Count::get(),
              "number of data expansions"),
     ADD_STAT(dataContractions, statistics::units::Count::get(),

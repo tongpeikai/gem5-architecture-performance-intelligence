@@ -1138,6 +1138,12 @@ class BaseCache : public ClockedObject
         /** Number of replacements of valid blocks. */
         statistics::Scalar replacements;
 
+        statistics::Scalar demandFilledEvictions;
+        statistics::Scalar prefetchFilledEvictions;
+        statistics::Scalar prefetchUsedEvictions;
+        statistics::Scalar prefetchUnusedEvictions;
+        statistics::Scalar reusedEvictions;
+
         /** Number of data expansions. */
         statistics::Scalar dataExpansions;
 
