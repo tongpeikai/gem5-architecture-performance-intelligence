@@ -598,6 +598,14 @@ class DRAMInterface : public MemInterface
         statistics::Vector perBankRdBursts;
         statistics::Vector perBankWrBursts;
 
+        // Bounded bank x requestor attribution vectors. The flat index is
+        // bank_id * max_requestors + requestor_id.
+        statistics::Vector bankRequestorAccesses;
+        statistics::Vector bankRequestorQueueLat;
+        statistics::Vector bankRequestorServiceLat;
+        statistics::Vector bankRequestorRowHits;
+        statistics::Vector bankRequestorRowMisses;
+
         // Latencies summed over all requests
         statistics::Scalar totQLat;
         statistics::Scalar totBusLat;

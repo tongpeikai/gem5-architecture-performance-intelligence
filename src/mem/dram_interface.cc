@@ -573,6 +573,21 @@ DRAMInterface::doBurstAccess(MemPacket* mem_pkt, Tick next_burst_at,
     }
 
     // Update the stats and schedule the next request
+    const auto max_requestors = ctrl->system()->maxRequestors();
+    const auto requestor = mem_pkt->requestorId();
+    const auto attribution_index = mem_pkt->bankId * max_requestors + requestor;
+    if (requestor < max_requestors &&
+        attribution_index < stats.bankRequestorAccesses.size()) {
+        stats.bankRequestorAccesses[attribution_index]++;
+        stats.bankRequestorQueueLat[attribution_index] +=
+            cmd_at - mem_pkt->entryTime;
+        stats.bankRequestorServiceLat[attribution_index] +=
+            mem_pkt->readyTime - cmd_at;
+        if (row_hit)
+            stats.bankRequestorRowHits[attribution_index]++;
+        else
+            stats.bankRequestorRowMisses[attribution_index]++;
+    }
     if (mem_pkt->isRead()) {
         // Every respQueue which will generate an event, increment count
         ++rank_ref.outstandingEvents;
@@ -1863,6 +1878,17 @@ DRAMInterface::DRAMStats::DRAMStats(DRAMInterface &_dram)
       ADD_STAT(perBankWrBursts, statistics::units::Count::get(),
                "Per bank write bursts"),
 
+      ADD_STAT(bankRequestorAccesses, statistics::units::Count::get(),
+               "Bounded DRAM bank x requestor burst count"),
+      ADD_STAT(bankRequestorQueueLat, statistics::units::Tick::get(),
+               "Bounded DRAM bank x requestor queue waiting ticks"),
+      ADD_STAT(bankRequestorServiceLat, statistics::units::Tick::get(),
+               "Bounded DRAM bank x requestor service ticks"),
+      ADD_STAT(bankRequestorRowHits, statistics::units::Count::get(),
+               "Bounded DRAM bank x requestor row hits"),
+      ADD_STAT(bankRequestorRowMisses, statistics::units::Count::get(),
+               "Bounded DRAM bank x requestor row misses"),
+
       ADD_STAT(totQLat, statistics::units::Tick::get(),
                "Total ticks spent queuing"),
       ADD_STAT(totBusLat, statistics::units::Tick::get(),
@@ -1940,6 +1966,15 @@ DRAMInterface::DRAMStats::regStats()
 
     perBankRdBursts.init(dram.banksPerRank * dram.ranksPerChannel);
     perBankWrBursts.init(dram.banksPerRank * dram.ranksPerChannel);
+
+    const auto bank_count = dram.banksPerRank * dram.ranksPerChannel;
+    const auto requestor_count = dram.ctrl->system()->maxRequestors();
+    const auto attribution_size = bank_count * requestor_count;
+    bankRequestorAccesses.init(attribution_size);
+    bankRequestorQueueLat.init(attribution_size);
+    bankRequestorServiceLat.init(attribution_size);
+    bankRequestorRowHits.init(attribution_size);
+    bankRequestorRowMisses.init(attribution_size);
 
     bytesPerActivate
         .init(dram.maxAccessesPerRow ?
