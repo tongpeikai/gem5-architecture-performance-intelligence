@@ -180,10 +180,12 @@ class CacheBlk : public TaggedEntry
         copyTagsFrom(other);
         setValid();
 
-        if (other.wasPrefetchFilled()) {
-            setPrefetched(other.getPrefetchFillTick());
-            _demandUseCount = other.demandUseCount();
-        }
+        // Copy lifecycle fields directly. Calling setPrefetched() here would
+        // reset a demand-used prefetch back to the unused state.
+        _prefetched = other._prefetched;
+        _prefetchFilled = other._prefetchFilled;
+        _demandUseCount = other._demandUseCount;
+        _prefetchFillTick = other._prefetchFillTick;
         setCoherenceBits(other.coherence);
         setTaskId(other.getTaskId());
         setPartitionId(other.getPartitionId());

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from util.apif.runner import (_expand, _parse_stats, compute_fairness,
                               diagnose_metrics, histogram_quantiles,
-                              write_report)
+                              write_report, _experiment_run_id)
 from util.apif.runner import RunResult
 
 
@@ -38,6 +38,19 @@ class RunnerTests(unittest.TestCase):
             empty = histogram_quantiles(Path(directory) / "missing", "x")
             self.assertIsNone(empty["p50"])
 
+    def test_histogram_accepts_scientific_notation_and_rejects_bad_quantile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stats.txt"
+            path.write_text("dram.totalLatencyHist::0-8.38861e+06 2\n"
+                            "dram.totalLatencyHist::8.38861e+06-inf 2\n",
+                            encoding="utf-8")
+            result = histogram_quantiles(path, "dram.totalLatencyHist")
+            self.assertEqual(result["samples"], 4)
+            self.assertEqual(result["estimate_basis"], "Bucket Midpoint Estimate")
+            self.assertEqual(result["p99"], 8.38861e+06)
+            with self.assertRaises(ValueError):
+                histogram_quantiles(path, "dram.totalLatencyHist", (0.0,))
+
     def test_diagnostics_are_rule_based_and_non_causal(self):
         stats = {
             "system.cpu.dcache.overallMisses::total": 2000,
@@ -56,6 +69,24 @@ class RunnerTests(unittest.TestCase):
                     if x["name"] == "Cache Miss Pressure")
         self.assertEqual(item["data_source"], "stats.txt")
         self.assertTrue(item["raw_fields"])
+
+    def test_bank_requestor_skew_is_not_core_claim(self):
+        stats = {"dram.bankRequestorAccesses::0": 1,
+                 "dram.bankRequestorAccesses::1": 10}
+        names = {item["name"] for item in diagnose_metrics(stats)}
+        self.assertIn("Bank×Requestor Access Skew", names)
+        self.assertNotIn("Requestor Resource Imbalance", names)
+
+    def test_run_id_includes_effective_parameters_and_command(self):
+        params = {"policy": "LRU", "prefetch": False, "maxinsts": 100}
+        command = ["gem5.opt", "--maxinsts=100"]
+        base = _experiment_run_id(Path.cwd(), params, command)
+        self.assertNotEqual(base, _experiment_run_id(
+            Path.cwd(), {**params, "prefetch": True}, command))
+        self.assertNotEqual(base, _experiment_run_id(
+            Path.cwd(), {**params, "maxinsts": 200}, command))
+        self.assertNotEqual(base, _experiment_run_id(
+            Path.cwd(), params, ["gem5.opt", "--maxinsts=200"]))
 
     def test_matrix_expansion(self):
         self.assertEqual(len(_expand({"matrix": {"cache": ["lru", "brrip"], "pf": [0, 1]}})), 4)

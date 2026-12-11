@@ -25,6 +25,7 @@ from typing import Any
 
 
 REQUIRED_STATS = ("simTicks", "simInsts")
+_HIST_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 
 
 def diagnose_metrics(stats: dict[str, float]) -> list[dict[str, Any]]:
@@ -75,13 +76,16 @@ def diagnose_metrics(stats: dict[str, float]) -> list[dict[str, Any]]:
             "Inspect Bank×Requestor queue buckets and request mix.",
             [k for k in stats if k.endswith("queueDelayHist::mean") or k.endswith("serviceDelayHist::mean")])
 
-    requestor_counts = [v for k, v in stats.items()
-                        if "bankRequestorAccesses::" in k and v > 0]
-    if len(requestor_counts) >= 2 and max(requestor_counts) > 2 * min(requestor_counts):
-        add("Requestor Resource Imbalance", requestor_counts,
-            "max nonzero Bank×Requestor accesses > 2 * minimum",
-            "Check core/requestor mapping and shared-memory workload balance.",
-            [k for k in stats if "bankRequestorAccesses::" in k])
+    access_fields = [k for k in stats if "bankRequestorAccesses::" in k]
+    access_counts = [stats[k] for k in access_fields if stats[k] > 0]
+    if len(access_counts) >= 2 and max(access_counts) > 2 * min(access_counts):
+        add("Bank×Requestor Access Skew", {
+                "nonzero_cells": len(access_counts),
+                "max_cell": max(access_counts),
+                "min_nonzero_cell": min(access_counts)},
+            "max nonzero Bank×Requestor cell > 2 * minimum",
+            "Use explicit Bank/Requestor dimensions before making a core-level fairness claim.",
+            access_fields)
     return diagnostics
 
 
@@ -99,7 +103,11 @@ def write_diagnostic_report(results: list[RunResult], output: Path) -> None:
             lines.append("No rule thresholds triggered.")
         for item in report["diagnostics"]:
             lines.extend([f"- **{item['name']}**: observed `{item['observed']}`",
+                          f"  - Severity: {item['severity']}",
+                          f"  - Threshold: {item['threshold']}",
                           f"  - Rule: {item['rule']}",
+                          f"  - Raw fields: {', '.join(item['raw_fields'])}",
+                          f"  - Data source: {item['data_source']}",
                           f"  - Next check: {item['next_check']}"])
         lines.append("")
     (output / "DIAGNOSTICS.md").write_text("\n".join(lines), encoding="utf-8")
@@ -112,12 +120,17 @@ def histogram_quantiles(path: Path, prefix: str,
     The result is explicitly approximate: gem5 emits bounded buckets, not
     individual samples. Empty histograms return None for every quantile.
     """
-    buckets: list[tuple[int, int, int]] = []
-    pattern = re.compile(rf"{re.escape(prefix)}::(\d+)-(\d+)\s+(\d+)")
+    for quantile in quantiles:
+        if not 0 < quantile <= 1:
+            raise ValueError("quantiles must be greater than 0 and at most 1")
+    buckets: list[tuple[float, float | None, float]] = []
+    pattern = re.compile(rf"{re.escape(prefix)}::({_HIST_NUMBER})-({_HIST_NUMBER}|inf)\s+({_HIST_NUMBER})")
     for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
         match = pattern.search(line)
         if match:
-            buckets.append(tuple(int(value) for value in match.groups()))
+            low_text, high_text, count_text = match.groups()
+            high = None if high_text.lower() == "inf" else float(high_text)
+            buckets.append((float(low_text), high, float(count_text)))
     total = sum(count for _, _, count in buckets)
     result: dict[str, float | None] = {}
     for quantile in quantiles:
@@ -130,9 +143,10 @@ def histogram_quantiles(path: Path, prefix: str,
         for low, high, count in buckets:
             cumulative += count
             if cumulative / total >= quantile:
-                result[name] = (low + high) / 2
+                result[name] = low if high is None else (low + high) / 2
                 break
     result["samples"] = total
+    result["estimate_basis"] = "Bucket Midpoint Estimate"
     return result
 
 
@@ -222,15 +236,54 @@ def _parse_stats(path: Path) -> tuple[dict[str, float], list[str]]:
     return values, missing
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _source_identity(root: Path) -> dict[str, Any]:
     try:
         commit = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=root, text=True
         ).strip()
-        dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True).strip())
+        status = subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True)
+        diff = subprocess.check_output(["git", "diff", "--binary"], cwd=root)
+        untracked = {}
+        for line in status.splitlines():
+            if line.startswith("?? "):
+                path = root / line[3:]
+                if path.is_file():
+                    untracked[str(path.relative_to(root))] = _sha256(path)
+        diff_hash = hashlib.sha256(diff).hexdigest()
     except (OSError, subprocess.CalledProcessError):
-        commit, dirty = None, None
-    return {"git_commit": commit, "git_dirty": dirty}
+        commit, status, diff_hash, untracked = None, "", None, {}
+    return {"git_commit": commit, "git_dirty": bool(status),
+            "git_diff_sha256": diff_hash, "untracked_sha256": untracked}
+
+
+def _input_hashes(root: Path, command: list[str]) -> dict[str, str]:
+    hashes = {}
+    for arg in command:
+        if "{" in arg:
+            continue
+        candidate = Path(arg)
+        if not candidate.is_absolute():
+            candidate = root / candidate
+        if candidate.is_file():
+            key = str(candidate.relative_to(root)) if candidate.is_relative_to(root) else str(candidate)
+            hashes[key] = _sha256(candidate)
+    return hashes
+
+
+def _experiment_run_id(root: Path, params: dict[str, Any],
+                       command: list[str]) -> str:
+    identity = _source_identity(root)
+    identity["input_sha256"] = _input_hashes(root, command)
+    run_key = {"parameters": params, "command": command, "source": identity}
+    return hashlib.sha256(_stable_json(run_key).encode()).hexdigest()[:12]
 
 
 @dataclass
@@ -253,11 +306,15 @@ def run(spec_path: Path, root: Path, output: Path, resume: bool = True) -> list[
     if not isinstance(command, list) or not command:
         raise ValueError("command must be a non-empty argv list")
     output.mkdir(parents=True, exist_ok=True)
-    identity = _source_identity(root)
     environment = {"python": sys.version, "platform": platform.platform()}
     results: list[RunResult] = []
+    defaults = spec.get("parameters", {})
     for params in _expand(spec):
-        run_id = hashlib.sha256(_stable_json(params).encode()).hexdigest()[:12]
+        params = {**defaults, **params}
+        template = [str(arg).format(**{**params, "run_dir": "{run_dir}"}) for arg in command]
+        run_id = _experiment_run_id(root, params, template)
+        identity = _source_identity(root)
+        identity["input_sha256"] = _input_hashes(root, template)
         run_dir = output / run_id
         result_file = run_dir / "result.json"
         if resume and result_file.exists():
@@ -268,13 +325,18 @@ def run(spec_path: Path, root: Path, output: Path, resume: bool = True) -> list[
         rendered = [str(arg).format(**render_params) for arg in command]
         (run_dir / "command.json").write_text(json.dumps(rendered, indent=2), encoding="utf-8")
         (run_dir / "metadata.json").write_text(
-            json.dumps({"parameters": params, "source": identity, "environment": environment}, indent=2),
+            json.dumps({"parameters": params, "command": rendered,
+                        "source": identity, "environment": environment}, indent=2),
             encoding="utf-8",
         )
         start = time.time()
         with (run_dir / "stdout.log").open("w", encoding="utf-8") as stdout, (run_dir / "stderr.log").open("w", encoding="utf-8") as stderr:
             completed = subprocess.run(rendered, cwd=root, stdout=stdout, stderr=stderr, text=True)
         stats, missing = _parse_stats(run_dir / "stats.txt")
+        for prefix in ("queueDelayHist", "serviceDelayHist", "totalLatencyHist"):
+            for key, value in histogram_quantiles(run_dir / "stats.txt", prefix).items():
+                if isinstance(value, (int, float)):
+                    stats[f"derived.{prefix}.{key}"] = float(value)
         status = "PASS" if completed.returncode == 0 and not missing else "FAIL"
         result = RunResult(run_id, status, params, completed.returncode, stats, missing, str(run_dir))
         result_file.write_text(json.dumps(result.as_dict(), indent=2), encoding="utf-8")
@@ -294,6 +356,16 @@ def write_report(results: list[RunResult], output: Path) -> None:
             writer.writerow({"run_id": result.run_id, "status": result.status, "returncode": result.returncode, **result.stats})
     lines = ["# Experiment Report", "", "| Run | Status | Missing fields |", "|---|---|---|"]
     lines.extend(f"| `{r.run_id}` | {r.status} | {', '.join(r.missing_stats) or 'none'} |" for r in results)
+    lines.extend(["", "## DRAM latency percentiles", "",
+                  "Values are **Bucket Midpoint Estimates** from bounded gem5 histograms.",
+                  "", "| Run | Histogram | Samples | P50 | P95 | P99 |", "|---|---|---:|---:|---:|---:|"])
+    for result in results:
+        for prefix in ("queueDelayHist", "serviceDelayHist", "totalLatencyHist"):
+            values = {key.rsplit(".", 1)[-1]: value for key, value in result.stats.items()
+                      if key.startswith(f"derived.{prefix}.")}
+            if values:
+                lines.append(f"| `{result.run_id}` | {prefix} | {values.get('samples', '')} | "
+                             f"{values.get('p50', '')} | {values.get('p95', '')} | {values.get('p99', '')} |")
     (output / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -302,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("spec", type=Path)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--no-resume", "--force", action="store_true")
     args = parser.parse_args(argv)
     results = run(args.spec, args.root, args.output, not args.no_resume)
     write_report(results, args.output)

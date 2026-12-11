@@ -965,7 +965,7 @@ Cache::evictBlock(CacheBlk *blk)
     PacketPtr pkt = (blk->isSet(CacheBlk::DirtyBit) || writebackClean) ?
         writebackBlk(blk) : cleanEvictBlk(blk);
 
-    invalidateBlock(blk);
+    invalidateBlock(blk, true);
 
     return pkt;
 }

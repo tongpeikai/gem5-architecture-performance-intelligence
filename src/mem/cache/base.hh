@@ -830,7 +830,7 @@ class BaseCache : public ClockedObject
      *
      * @param blk Block to invalidate
      */
-    void invalidateBlock(CacheBlk *blk);
+    void invalidateBlock(CacheBlk *blk, bool replacement = false);
 
     /**
      * Create a writeback request for the given block.
@@ -1137,6 +1137,8 @@ class BaseCache : public ClockedObject
 
         /** Number of replacements of valid blocks. */
         statistics::Scalar replacements;
+        /** Number of valid-block invalidations not caused by replacement. */
+        statistics::Scalar nonReplacementInvalidations;
 
         statistics::Scalar demandFilledEvictions;
         statistics::Scalar prefetchFilledEvictions;

@@ -1726,20 +1726,24 @@ BaseCache::allocateBlock(const PacketPtr pkt, PacketList &writebacks)
 }
 
 void
-BaseCache::invalidateBlock(CacheBlk *blk)
+BaseCache::invalidateBlock(CacheBlk *blk, bool replacement)
 {
     if (blk->isValid()) {
-        if (blk->wasPrefetchFilled()) {
-            stats.prefetchFilledEvictions++;
+        if (replacement) {
+            if (blk->wasPrefetchFilled()) {
+                stats.prefetchFilledEvictions++;
+                if (blk->demandUseCount())
+                    stats.prefetchUsedEvictions++;
+            } else {
+                stats.demandFilledEvictions++;
+            }
             if (blk->demandUseCount())
-                stats.prefetchUsedEvictions++;
+                stats.reusedEvictions++;
+            if (blk->wasPrefetched())
+                stats.prefetchUnusedEvictions++;
         } else {
-            stats.demandFilledEvictions++;
+            stats.nonReplacementInvalidations++;
         }
-        if (blk->demandUseCount())
-            stats.reusedEvictions++;
-        if (blk->wasPrefetched())
-            stats.prefetchUnusedEvictions++;
     }
     // If block is still marked as prefetched, then it hasn't been used
     if (blk->wasPrefetched()) {
@@ -2348,6 +2352,8 @@ BaseCache::CacheStats::CacheStats(BaseCache &c)
              "average overall mshr uncacheable latency"),
     ADD_STAT(replacements, statistics::units::Count::get(),
              "number of replacements"),
+    ADD_STAT(nonReplacementInvalidations, statistics::units::Count::get(),
+             "valid-block invalidations not caused by replacement"),
     ADD_STAT(demandFilledEvictions, statistics::units::Count::get(),
              "evictions of blocks filled by demand"),
     ADD_STAT(prefetchFilledEvictions, statistics::units::Count::get(),
