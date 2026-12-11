@@ -52,6 +52,10 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("Cache Miss Pressure", names)
         self.assertIn("Prefetch Underutilization", names)
         self.assertIn("DRAM Queue Congestion", names)
+        item = next(x for x in diagnose_metrics(stats)
+                    if x["name"] == "Cache Miss Pressure")
+        self.assertEqual(item["data_source"], "stats.txt")
+        self.assertTrue(item["raw_fields"])
 
     def test_matrix_expansion(self):
         self.assertEqual(len(_expand({"matrix": {"cache": ["lru", "brrip"], "pf": [0, 1]}})), 4)

@@ -47,6 +47,16 @@ The rules are descriptive and deliberately do not claim causal pollution or
 interference. Reports can be generated from collected `stats.txt` files without
 changing the simulation.
 
+For a compact end-to-end demonstration using the existing RISC-V build:
+
+```bash
+PYTHONPATH=. python util/apif/demo.py --output artifacts/end-to-end-demo \
+  --policy ReuseAwareRP --mode 0 --prefetch
+```
+
+The command records the run identity, command, configuration, logs, `stats.txt`,
+parsed results, and the integrated diagnostic report.
+
 ## Reproduce
 
 From the repository root in WSL2:

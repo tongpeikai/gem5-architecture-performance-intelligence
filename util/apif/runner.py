@@ -31,22 +31,27 @@ def diagnose_metrics(stats: dict[str, float]) -> list[dict[str, Any]]:
     """Apply transparent, non-causal rules to one gem5 stats mapping."""
     diagnostics: list[dict[str, Any]] = []
 
-    def add(name: str, observed: Any, rule: str, direction: str) -> None:
-        diagnostics.append({"name": name, "observed": observed,
-                            "rule": rule, "next_check": direction})
+    def add(name: str, observed: Any, rule: str, direction: str,
+            fields: list[str], severity: str = "warning") -> None:
+        diagnostics.append({"name": name, "severity": severity,
+                            "observed": observed, "threshold": rule,
+                            "rule": rule, "raw_fields": fields,
+                            "data_source": "stats.txt", "next_check": direction})
 
     misses = next((v for k, v in stats.items()
                    if k.endswith("dcache.overallMisses::total")), None)
     if misses is not None and misses > 1000:
         add("Cache Miss Pressure", misses, "dcache misses > 1000",
-            "Compare cache size, associativity, and workload locality.")
+            "Compare cache size, associativity, and workload locality.",
+            [k for k in stats if k.endswith("dcache.overallMisses::total")])
 
     issued = next((v for k, v in stats.items() if k.endswith("pfIssued")), None)
     useful = next((v for k, v in stats.items() if k.endswith("pfUseful")), None)
     if issued and useful is not None and useful / issued < 0.25:
         add("Prefetch Underutilization", {"issued": issued, "useful": useful},
             "pfUseful / pfIssued < 0.25",
-            "Check prefetch distance, cache capacity, and late/unused counts.")
+            "Check prefetch distance, cache capacity, and late/unused counts.",
+            [k for k in stats if k.endswith("pfIssued") or k.endswith("pfUseful")])
 
     pf_evicted = next((v for k, v in stats.items()
                        if k.endswith("prefetchFilledEvictions")), None)
@@ -56,7 +61,8 @@ def diagnose_metrics(stats: dict[str, float]) -> list[dict[str, Any]]:
         add("Cache Eviction Pattern", {"prefetch_filled": pf_evicted,
                                         "prefetch_unused": pf_unused},
             "prefetchUnusedEvictions / prefetchFilledEvictions > 0.10",
-            "Compare with prefetch-disabled paired execution; this is not a causal pollution claim.")
+            "Compare with prefetch-disabled paired execution; this is not a causal pollution claim.",
+            [k for k in stats if k.endswith("prefetchFilledEvictions") or k.endswith("prefetchUnusedEvictions")])
 
     queue_mean = next((v for k, v in stats.items()
                        if k.endswith("queueDelayHist::mean")), None)
@@ -66,14 +72,16 @@ def diagnose_metrics(stats: dict[str, float]) -> list[dict[str, Any]]:
         add("DRAM Queue Congestion", {"queue_mean": queue_mean,
                                        "service_mean": service_mean},
             "queue mean > 2 * service mean",
-            "Inspect Bank×Requestor queue buckets and request mix.")
+            "Inspect Bank×Requestor queue buckets and request mix.",
+            [k for k in stats if k.endswith("queueDelayHist::mean") or k.endswith("serviceDelayHist::mean")])
 
     requestor_counts = [v for k, v in stats.items()
                         if "bankRequestorAccesses::" in k and v > 0]
     if len(requestor_counts) >= 2 and max(requestor_counts) > 2 * min(requestor_counts):
         add("Requestor Resource Imbalance", requestor_counts,
             "max nonzero Bank×Requestor accesses > 2 * minimum",
-            "Check core/requestor mapping and shared-memory workload balance.")
+            "Check core/requestor mapping and shared-memory workload balance.",
+            [k for k in stats if "bankRequestorAccesses::" in k])
     return diagnostics
 
 
@@ -256,7 +264,8 @@ def run(spec_path: Path, root: Path, output: Path, resume: bool = True) -> list[
             results.append(RunResult(**json.loads(result_file.read_text())))
             continue
         run_dir.mkdir(parents=True, exist_ok=True)
-        rendered = [str(arg).format(**params) for arg in command]
+        render_params = {**params, "run_dir": str(run_dir)}
+        rendered = [str(arg).format(**render_params) for arg in command]
         (run_dir / "command.json").write_text(json.dumps(rendered, indent=2), encoding="utf-8")
         (run_dir / "metadata.json").write_text(
             json.dumps({"parameters": params, "source": identity, "environment": environment}, indent=2),
