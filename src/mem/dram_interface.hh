@@ -606,6 +606,10 @@ class DRAMInterface : public MemInterface
         statistics::Vector bankRequestorRowHits;
         statistics::Vector bankRequestorRowMisses;
 
+        statistics::Histogram queueDelayHist;
+        statistics::Histogram serviceDelayHist;
+        statistics::Histogram totalLatencyHist;
+
         // Latencies summed over all requests
         statistics::Scalar totQLat;
         statistics::Scalar totBusLat;

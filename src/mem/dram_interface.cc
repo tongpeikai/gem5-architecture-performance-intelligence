@@ -588,6 +588,9 @@ DRAMInterface::doBurstAccess(MemPacket* mem_pkt, Tick next_burst_at,
         else
             stats.bankRequestorRowMisses[attribution_index]++;
     }
+    stats.queueDelayHist.sample(cmd_at - mem_pkt->entryTime);
+    stats.serviceDelayHist.sample(mem_pkt->readyTime - cmd_at);
+    stats.totalLatencyHist.sample(mem_pkt->readyTime - mem_pkt->entryTime);
     if (mem_pkt->isRead()) {
         // Every respQueue which will generate an event, increment count
         ++rank_ref.outstandingEvents;
@@ -1889,6 +1892,13 @@ DRAMInterface::DRAMStats::DRAMStats(DRAMInterface &_dram)
       ADD_STAT(bankRequestorRowMisses, statistics::units::Count::get(),
                "Bounded DRAM bank x requestor row misses"),
 
+      ADD_STAT(queueDelayHist, statistics::units::Tick::get(),
+               "Bounded queue delay histogram"),
+      ADD_STAT(serviceDelayHist, statistics::units::Tick::get(),
+               "Bounded service delay histogram"),
+      ADD_STAT(totalLatencyHist, statistics::units::Tick::get(),
+               "Bounded total latency histogram"),
+
       ADD_STAT(totQLat, statistics::units::Tick::get(),
                "Total ticks spent queuing"),
       ADD_STAT(totBusLat, statistics::units::Tick::get(),
@@ -1975,6 +1985,9 @@ DRAMInterface::DRAMStats::regStats()
     bankRequestorServiceLat.init(attribution_size);
     bankRequestorRowHits.init(attribution_size);
     bankRequestorRowMisses.init(attribution_size);
+    queueDelayHist.init(32);
+    serviceDelayHist.init(32);
+    totalLatencyHist.init(32);
 
     bytesPerActivate
         .init(dram.maxAccessesPerRow ?
