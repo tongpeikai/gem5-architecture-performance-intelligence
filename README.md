@@ -23,6 +23,10 @@ The maintained RISC-V entry points are:
 - `util/apif/benchmarks/microbench.c` — small static benchmark workload set.
 - `configs/apif_cache_se.py` — LRU/BRRIP/SHiP/ReuseAwareRP comparison config.
 
+After a run, the runner also emits `DIAGNOSTICS.md` and `DIAGNOSTICS.json`.
+These combine cache, prefetch, DRAM, and requestor statistics using transparent
+threshold rules; they are descriptive checks, not causal claims.
+
 The original gem5 build and licensing information below remains applicable.
 
 ## Testing and code coverage status

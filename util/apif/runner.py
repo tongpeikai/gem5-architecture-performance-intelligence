@@ -27,6 +27,76 @@ from typing import Any
 REQUIRED_STATS = ("simTicks", "simInsts")
 
 
+def diagnose_metrics(stats: dict[str, float]) -> list[dict[str, Any]]:
+    """Apply transparent, non-causal rules to one gem5 stats mapping."""
+    diagnostics: list[dict[str, Any]] = []
+
+    def add(name: str, observed: Any, rule: str, direction: str) -> None:
+        diagnostics.append({"name": name, "observed": observed,
+                            "rule": rule, "next_check": direction})
+
+    misses = next((v for k, v in stats.items()
+                   if k.endswith("dcache.overallMisses::total")), None)
+    if misses is not None and misses > 1000:
+        add("Cache Miss Pressure", misses, "dcache misses > 1000",
+            "Compare cache size, associativity, and workload locality.")
+
+    issued = next((v for k, v in stats.items() if k.endswith("pfIssued")), None)
+    useful = next((v for k, v in stats.items() if k.endswith("pfUseful")), None)
+    if issued and useful is not None and useful / issued < 0.25:
+        add("Prefetch Underutilization", {"issued": issued, "useful": useful},
+            "pfUseful / pfIssued < 0.25",
+            "Check prefetch distance, cache capacity, and late/unused counts.")
+
+    pf_evicted = next((v for k, v in stats.items()
+                       if k.endswith("prefetchFilledEvictions")), None)
+    pf_unused = next((v for k, v in stats.items()
+                      if k.endswith("prefetchUnusedEvictions")), None)
+    if pf_evicted and pf_unused is not None and pf_unused / pf_evicted > 0.10:
+        add("Cache Eviction Pattern", {"prefetch_filled": pf_evicted,
+                                        "prefetch_unused": pf_unused},
+            "prefetchUnusedEvictions / prefetchFilledEvictions > 0.10",
+            "Compare with prefetch-disabled paired execution; this is not a causal pollution claim.")
+
+    queue_mean = next((v for k, v in stats.items()
+                       if k.endswith("queueDelayHist::mean")), None)
+    service_mean = next((v for k, v in stats.items()
+                         if k.endswith("serviceDelayHist::mean")), None)
+    if queue_mean is not None and service_mean and queue_mean > 2 * service_mean:
+        add("DRAM Queue Congestion", {"queue_mean": queue_mean,
+                                       "service_mean": service_mean},
+            "queue mean > 2 * service mean",
+            "Inspect Bank×Requestor queue buckets and request mix.")
+
+    requestor_counts = [v for k, v in stats.items()
+                        if "bankRequestorAccesses::" in k and v > 0]
+    if len(requestor_counts) >= 2 and max(requestor_counts) > 2 * min(requestor_counts):
+        add("Requestor Resource Imbalance", requestor_counts,
+            "max nonzero Bank×Requestor accesses > 2 * minimum",
+            "Check core/requestor mapping and shared-memory workload balance.")
+    return diagnostics
+
+
+def write_diagnostic_report(results: list[RunResult], output: Path) -> None:
+    reports = [{"run_id": result.run_id, "status": result.status,
+                "diagnostics": diagnose_metrics(result.stats)}
+               for result in results]
+    (output / "DIAGNOSTICS.json").write_text(
+        json.dumps(reports, indent=2), encoding="utf-8")
+    lines = ["# Integrated Diagnostics", "",
+             "Rules are descriptive checks, not causal performance claims.", ""]
+    for report in reports:
+        lines.extend([f"## `{report['run_id']}` ({report['status']})", ""])
+        if not report["diagnostics"]:
+            lines.append("No rule thresholds triggered.")
+        for item in report["diagnostics"]:
+            lines.extend([f"- **{item['name']}**: observed `{item['observed']}`",
+                          f"  - Rule: {item['rule']}",
+                          f"  - Next check: {item['next_check']}"])
+        lines.append("")
+    (output / "DIAGNOSTICS.md").write_text("\n".join(lines), encoding="utf-8")
+
+
 def histogram_quantiles(path: Path, prefix: str,
                         quantiles: tuple[float, ...] = (0.50, 0.95, 0.99)) -> dict[str, float | None]:
     """Estimate quantiles from gem5 Histogram output using bucket midpoints.
@@ -227,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     results = run(args.spec, args.root, args.output, not args.no_resume)
     write_report(results, args.output)
+    write_diagnostic_report(results, args.output)
     return 0 if all(result.status == "PASS" for result in results) else 1
 
 

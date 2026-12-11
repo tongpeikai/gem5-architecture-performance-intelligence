@@ -31,6 +31,21 @@ flowchart TD
    missing/invalid cores instead of silently filling values.
 5. `src/mem/dram_interface.*` adds bounded Bank×Requestor vectors and 32-bucket
    queue/service/total latency histograms without changing DRAM scheduling.
+6. `BaseCache::invalidateBlock` attributes valid-block invalidations using
+   shared Cache Block source and demand-use metadata. The runner combines
+   these cache, prefetch, DRAM, and requestor fields into diagnostics.
+
+## Integrated diagnostics
+
+`diagnose_metrics` and `write_diagnostic_report` in `util/apif/runner.py`
+produce `DIAGNOSTICS.json` and `DIAGNOSTICS.md`. The checks report raw values,
+the threshold rule, and a next investigation direction for cache miss pressure,
+prefetch underutilization, prefetch-filled eviction patterns, DRAM queue
+congestion, and Bank×Requestor imbalance.
+
+The rules are descriptive and deliberately do not claim causal pollution or
+interference. Reports can be generated from collected `stats.txt` files without
+changing the simulation.
 
 ## Reproduce
 

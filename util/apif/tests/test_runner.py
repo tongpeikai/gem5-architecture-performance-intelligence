@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 from util.apif.runner import (_expand, _parse_stats, compute_fairness,
-                              histogram_quantiles, write_report)
+                              diagnose_metrics, histogram_quantiles,
+                              write_report)
 from util.apif.runner import RunResult
 
 
@@ -36,6 +37,21 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(result["p50"], 14.5)
             empty = histogram_quantiles(Path(directory) / "missing", "x")
             self.assertIsNone(empty["p50"])
+
+    def test_diagnostics_are_rule_based_and_non_causal(self):
+        stats = {
+            "system.cpu.dcache.overallMisses::total": 2000,
+            "system.cpu.dcache.prefetcher.pfIssued": 100,
+            "system.cpu.dcache.prefetcher.pfUseful": 10,
+            "system.cpu.dcache.prefetchFilledEvictions": 100,
+            "system.cpu.dcache.prefetchUnusedEvictions": 20,
+            "system.cpu.dcache.queueDelayHist::mean": 300,
+            "system.cpu.dcache.serviceDelayHist::mean": 100,
+        }
+        names = {item["name"] for item in diagnose_metrics(stats)}
+        self.assertIn("Cache Miss Pressure", names)
+        self.assertIn("Prefetch Underutilization", names)
+        self.assertIn("DRAM Queue Congestion", names)
 
     def test_matrix_expansion(self):
         self.assertEqual(len(_expand({"matrix": {"cache": ["lru", "brrip"], "pf": [0, 1]}})), 4)

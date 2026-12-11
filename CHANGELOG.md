@@ -16,6 +16,10 @@
   random, mixed, compute, branch, and dependency workloads.
 - Added a policy-selectable RISC-V SE configuration for LRU, BRRIP, SHiP, and
   ReuseAwareRP comparisons.
+- Added Cache Block source/reuse metadata and valid-block eviction attribution,
+  including demand-filled, prefetch-used, prefetch-unused, and reused counts.
+- Added rule-based integrated diagnostics to the experiment runner, with raw
+  values and explicit non-causal recommendations.
 
 ### Known limitations
 
