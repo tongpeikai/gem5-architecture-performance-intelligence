@@ -3,11 +3,23 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from util.apif.runner import _expand, _parse_stats, write_report
+from util.apif.runner import _expand, _parse_stats, compute_fairness, write_report
 from util.apif.runner import RunResult
 
 
 class RunnerTests(unittest.TestCase):
+
+    def test_fairness_uses_solo_denominator(self):
+        result = compute_fairness({"c0": 2.0, "c1": 1.0}, {"c0": 4.0, "c1": 2.0})
+        self.assertEqual(result["slowdown"], {"c0": 2.0, "c1": 2.0})
+        self.assertAlmostEqual(result["weighted_speedup"], 1.0)
+        self.assertAlmostEqual(result["jain_fairness"], 0.9)
+
+    def test_fairness_reports_missing_and_zero_denominator(self):
+        result = compute_fairness({"c0": 1.0, "c1": 2.0}, {"c0": 0.0})
+        self.assertEqual(result["missing_cores"], ["c1"])
+        self.assertEqual(result["invalid_cores"], ["c0"])
+        self.assertIsNone(result["weighted_speedup"])
     def test_matrix_expansion(self):
         self.assertEqual(len(_expand({"matrix": {"cache": ["lru", "brrip"], "pf": [0, 1]}})), 4)
 

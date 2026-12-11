@@ -26,6 +26,35 @@ from typing import Any
 REQUIRED_STATS = ("simTicks", "simInsts")
 
 
+def compute_fairness(shared_ipc: dict[str, float], solo_ipc: dict[str, float]) -> dict[str, Any]:
+    """Compute paired multi-core metrics from shared and solo IPC values.
+
+    Solo runs are the denominator for slowdown; missing or non-positive solo
+    IPC is reported rather than silently converted into a numeric result.
+    """
+    cores = sorted(set(shared_ipc) & set(solo_ipc))
+    missing = sorted((set(shared_ipc) | set(solo_ipc)) - set(cores))
+    slowdown = {}
+    invalid = []
+    for core in cores:
+        base = float(solo_ipc[core])
+        current = float(shared_ipc[core])
+        if base <= 0 or current < 0:
+            invalid.append(core)
+        else:
+            slowdown[core] = base / current if current else None
+    valid = [c for c in cores if c not in invalid and slowdown[c] is not None]
+    speedups = [shared_ipc[c] / solo_ipc[c] for c in valid]
+    weighted = sum(speedups) if speedups else None
+    harmonic = len(speedups) / sum(1 / x for x in speedups) if speedups and all(speedups) else None
+    total = sum(shared_ipc[c] for c in valid)
+    squares = sum(shared_ipc[c] ** 2 for c in valid)
+    jain = total * total / (len(valid) * squares) if valid and squares else None
+    return {"cores": valid, "slowdown": slowdown, "weighted_speedup": weighted,
+            "harmonic_speedup": harmonic, "jain_fairness": jain,
+            "missing_cores": missing, "invalid_cores": invalid}
+
+
 def _load_spec(path: Path) -> dict[str, Any]:
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
