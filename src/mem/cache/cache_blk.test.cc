@@ -1,8 +1,28 @@
 #include <gtest/gtest.h>
 
 #include "mem/cache/cache_blk.hh"
+#include "sim/eventq.hh"
 
-TEST(CacheBlkAttributionTest, PrefetchSourceAndReuseLifecycle)
+gem5::EventQueue eventQueue("CacheBlkAttributionTest Queue");
+
+class TestCacheBlk : public gem5::CacheBlk
+{
+  public:
+    using gem5::CacheBlk::setValid;
+    using gem5::CacheBlk::operator=;
+};
+
+class CacheBlkAttributionTest : public ::testing::Test
+{
+  protected:
+    void SetUp() override
+    {
+        gem5::curEventQueue(&eventQueue);
+        eventQueue.setCurTick(0);
+    }
+};
+
+TEST_F(CacheBlkAttributionTest, PrefetchSourceAndReuseLifecycle)
 {
     gem5::CacheBlk block;
     block.setPrefetched(100);
@@ -21,14 +41,14 @@ TEST(CacheBlkAttributionTest, PrefetchSourceAndReuseLifecycle)
     EXPECT_EQ(block.demandUseCount(), 0u);
 }
 
-TEST(CacheBlkAttributionTest, MovePreservesUnusedPrefetchState)
+TEST_F(CacheBlkAttributionTest, MovePreservesUnusedPrefetchState)
 {
-    gem5::CacheBlk source;
-    gem5::CacheBlk target;
+    TestCacheBlk source;
+    TestCacheBlk target;
     source.setValid();
     source.setPrefetched(100);
 
-    target = std::move(source);
+    target.gem5::CacheBlk::operator=(std::move(source));
 
     EXPECT_TRUE(target.wasPrefetched());
     EXPECT_TRUE(target.wasPrefetchFilled());
@@ -37,16 +57,16 @@ TEST(CacheBlkAttributionTest, MovePreservesUnusedPrefetchState)
     EXPECT_FALSE(source.wasPrefetchFilled());
 }
 
-TEST(CacheBlkAttributionTest, MovePreservesDemandUsedPrefetchState)
+TEST_F(CacheBlkAttributionTest, MovePreservesDemandUsedPrefetchState)
 {
-    gem5::CacheBlk source;
-    gem5::CacheBlk target;
+    TestCacheBlk source;
+    TestCacheBlk target;
     source.setValid();
     source.setPrefetched(100);
     source.recordDemandUse();
     source.clearPrefetched();
 
-    target = std::move(source);
+    target.gem5::CacheBlk::operator=(std::move(source));
 
     EXPECT_FALSE(target.wasPrefetched());
     EXPECT_TRUE(target.wasPrefetchFilled());
