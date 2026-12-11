@@ -79,6 +79,12 @@ class LRURP(BaseReplacementPolicy):
     cxx_header = "mem/cache/replacement_policies/lru_rp.hh"
 
 
+class ReuseAwareRP(BaseReplacementPolicy):
+    type = "ReuseAwareRP"
+    cxx_class = "gem5::replacement_policy::ReuseAware"
+    cxx_header = "mem/cache/replacement_policies/reuse_aware_rp.hh"
+
+
 class BIPRP(LRURP):
     type = "BIPRP"
     cxx_class = "gem5::replacement_policy::BIP"
