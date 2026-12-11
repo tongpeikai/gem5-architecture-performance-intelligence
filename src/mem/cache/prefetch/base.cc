@@ -134,6 +134,14 @@ Base::StatGroup::StatGroup(statistics::Group *parent)
              "number of HardPF blocks evicted w/o reference"),
     ADD_STAT(pfUseful, statistics::units::Count::get(),
         "number of useful prefetch"),
+    ADD_STAT(pfUsefulLeadTicks, statistics::units::Tick::get(),
+        "total ticks prefetched blocks were available before useful demand"),
+    ADD_STAT(pfUnusedResidenceTicks, statistics::units::Tick::get(),
+        "total ticks unused prefetched blocks remained resident"),
+    ADD_STAT(avgUsefulLeadTicks, statistics::units::Tick::get(),
+        "average useful prefetch lead time"),
+    ADD_STAT(avgUnusedResidenceTicks, statistics::units::Tick::get(),
+        "average unused prefetch residence time"),
     ADD_STAT(pfUsefulButMiss, statistics::units::Count::get(),
         "number of hit on prefetch but cache block is not in an usable "
         "state"),
@@ -161,6 +169,22 @@ Base::StatGroup::StatGroup(statistics::Group *parent)
     coverage = pfUseful / (pfUseful + demandMshrMisses);
 
     pfLate = pfHitInCache + pfHitInMSHR + pfHitInWB;
+    avgUsefulLeadTicks = pfUsefulLeadTicks / pfUseful;
+    avgUnusedResidenceTicks = pfUnusedResidenceTicks / pfUnused;
+}
+
+void
+Base::recordUsefulLead(Tick fill_tick)
+{
+    if (fill_tick && curTick() >= fill_tick)
+        prefetchStats.pfUsefulLeadTicks += curTick() - fill_tick;
+}
+
+void
+Base::recordUnusedResidence(Tick fill_tick)
+{
+    if (fill_tick && curTick() >= fill_tick)
+        prefetchStats.pfUnusedResidenceTicks += curTick() - fill_tick;
 }
 
 bool
@@ -249,6 +273,8 @@ Base::probeNotify(const CacheAccessProbeArg &acc, bool miss)
     if (has_been_prefetched) {
         usefulPrefetches += 1;
         prefetchStats.pfUseful++;
+        recordUsefulLead(acc.cache.prefetchFillTick(pkt->getAddr(),
+                                                   pkt->isSecure()));
         if (miss)
             // This case happens when a demand hits on a prefetched line
             // that's not in the requested coherency state.

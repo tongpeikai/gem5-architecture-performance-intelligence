@@ -181,7 +181,7 @@ class CacheBlk : public TaggedEntry
         setValid();
 
         if (other.wasPrefetched()) {
-            setPrefetched();
+            setPrefetched(other.getPrefetchFillTick());
         }
         setCoherenceBits(other.coherence);
         setTaskId(other.getTaskId());
@@ -256,10 +256,16 @@ class CacheBlk : public TaggedEntry
      * Clear the prefetching bit. Either because it was recently used, or due
      * to the block being invalidated.
      */
-    void clearPrefetched() { _prefetched = false; }
+    void clearPrefetched() { _prefetched = false; _prefetchFillTick = 0; }
 
     /** Marks this blocks as a recently prefetched block. */
-    void setPrefetched() { _prefetched = true; }
+    void setPrefetched(Tick fill_tick = 0)
+    {
+        _prefetched = true;
+        _prefetchFillTick = fill_tick;
+    }
+
+    Tick getPrefetchFillTick() const { return _prefetchFillTick; }
 
     /**
      * Get tick at which block's data will be available for access.
@@ -507,6 +513,7 @@ class CacheBlk : public TaggedEntry
 
     /** Whether this block is an unaccessed hardware prefetch. */
     bool _prefetched = 0;
+    Tick _prefetchFillTick = 0;
 };
 
 /**

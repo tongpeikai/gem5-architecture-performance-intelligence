@@ -65,6 +65,9 @@ struct CacheAccessor
     virtual bool hasBeenPrefetched(Addr addr, bool is_secure,
                                    RequestorID requestor) const = 0;
 
+    virtual Tick prefetchFillTick(Addr addr, bool is_secure) const
+    { return 0; }
+
     /** Determine if address is in cache miss queue */
     virtual bool inMissQueue(Addr addr, bool is_secure) const = 0;
 

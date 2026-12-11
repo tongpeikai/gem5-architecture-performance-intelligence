@@ -355,6 +355,10 @@ class Base : public ClockedObject
         statistics::Scalar pfUnused;
         /** The number of times a HW-prefetch is useful. */
         statistics::Scalar pfUseful;
+        statistics::Scalar pfUsefulLeadTicks;
+        statistics::Scalar pfUnusedResidenceTicks;
+        statistics::Formula avgUsefulLeadTicks;
+        statistics::Formula avgUnusedResidenceTicks;
         /** The number of times there is a hit on prefetch but cache block
          * is not in an usable state */
         statistics::Scalar pfUsefulButMiss;
@@ -439,6 +443,9 @@ class Base : public ClockedObject
     {
         prefetchStats.pfHitInWB++;
     }
+
+    void recordUsefulLead(Tick fill_tick);
+    void recordUnusedResidence(Tick fill_tick);
 
     /**
      * Register probe points for this object.

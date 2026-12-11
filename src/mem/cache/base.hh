@@ -339,6 +339,9 @@ class BaseCache : public ClockedObject
                                RequestorID requestor) const override
         { return cache.hasBeenPrefetched(addr, is_secure, requestor); }
 
+        Tick prefetchFillTick(Addr addr, bool is_secure) const override
+        { return cache.prefetchFillTick(addr, is_secure); }
+
         bool inMissQueue(Addr addr, bool is_secure) const override
         { return cache.inMissQueue(addr, is_secure); }
 
@@ -1262,6 +1265,11 @@ class BaseCache : public ClockedObject
         CacheBlk *block = tags->findBlock({addr, is_secure});
         return block && block->wasPrefetched() &&
                (block->getSrcRequestorId() == requestor);
+    }
+
+    Tick prefetchFillTick(Addr addr, bool is_secure) const {
+        CacheBlk *block = tags->findBlock({addr, is_secure});
+        return block && block->wasPrefetched() ? block->getPrefetchFillTick() : 0;
     }
 
     bool inMissQueue(Addr addr, bool is_secure) const {
