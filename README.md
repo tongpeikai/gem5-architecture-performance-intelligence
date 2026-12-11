@@ -10,6 +10,21 @@ system software changes, and compile-time and run-time system optimizations.
 
 The main website can be found at <http://www.gem5.org>.
 
+## Architecture Simulation & Performance Intelligence Framework
+
+This checkout contains a focused engineering extension of gem5 26.0.0.0 for
+reproducible Cache, Prefetch, DRAM, and multi-core performance analysis. The
+project scope, source map, commands, test evidence, and known limitations are
+documented in [docs/apif-framework.md](docs/apif-framework.md).
+
+The maintained RISC-V entry points are:
+
+- `util/apif/runner.py` — experiment execution and report generation.
+- `util/apif/benchmarks/microbench.c` — small static benchmark workload set.
+- `configs/apif_cache_se.py` — LRU/BRRIP/SHiP/ReuseAwareRP comparison config.
+
+The original gem5 build and licensing information below remains applicable.
+
 ## Testing and code coverage status
 
 **Note**: These regard tests run on the develop branch of gem5:

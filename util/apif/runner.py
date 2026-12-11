@@ -18,12 +18,44 @@ import shlex
 import subprocess
 import sys
 import time
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 
 REQUIRED_STATS = ("simTicks", "simInsts")
+
+
+def histogram_quantiles(path: Path, prefix: str,
+                        quantiles: tuple[float, ...] = (0.50, 0.95, 0.99)) -> dict[str, float | None]:
+    """Estimate quantiles from gem5 Histogram output using bucket midpoints.
+
+    The result is explicitly approximate: gem5 emits bounded buckets, not
+    individual samples. Empty histograms return None for every quantile.
+    """
+    buckets: list[tuple[int, int, int]] = []
+    pattern = re.compile(rf"{re.escape(prefix)}::(\d+)-(\d+)\s+(\d+)")
+    for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
+        match = pattern.search(line)
+        if match:
+            buckets.append(tuple(int(value) for value in match.groups()))
+    total = sum(count for _, _, count in buckets)
+    result: dict[str, float | None] = {}
+    for quantile in quantiles:
+        name = f"p{int(quantile * 100)}"
+        if not total:
+            result[name] = None
+            continue
+        cumulative = 0
+        result[name] = None
+        for low, high, count in buckets:
+            cumulative += count
+            if cumulative / total >= quantile:
+                result[name] = (low + high) / 2
+                break
+    result["samples"] = total
+    return result
 
 
 def compute_fairness(shared_ipc: dict[str, float], solo_ipc: dict[str, float]) -> dict[str, Any]:

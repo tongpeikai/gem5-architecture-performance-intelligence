@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from util.apif.runner import _expand, _parse_stats, compute_fairness, write_report
+from util.apif.runner import (_expand, _parse_stats, compute_fairness,
+                              histogram_quantiles, write_report)
 from util.apif.runner import RunResult
 
 
@@ -20,6 +21,22 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result["missing_cores"], ["c1"])
         self.assertEqual(result["invalid_cores"], ["c0"])
         self.assertIsNone(result["weighted_speedup"])
+
+    def test_histogram_quantiles_and_empty_histogram(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stats.txt"
+            path.write_text(
+                "dram.queueDelayHist::0-9 2\n"
+                "dram.queueDelayHist::10-19 6\n"
+                "dram.queueDelayHist::20-29 2\n",
+                encoding="utf-8",
+            )
+            result = histogram_quantiles(path, "dram.queueDelayHist")
+            self.assertEqual(result["samples"], 10)
+            self.assertEqual(result["p50"], 14.5)
+            empty = histogram_quantiles(Path(directory) / "missing", "x")
+            self.assertIsNone(empty["p50"])
+
     def test_matrix_expansion(self):
         self.assertEqual(len(_expand({"matrix": {"cache": ["lru", "brrip"], "pf": [0, 1]}})), 4)
 
