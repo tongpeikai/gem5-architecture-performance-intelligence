@@ -2,7 +2,7 @@
 
 Status: final independent-audit fixes applied; public release and GitHub push were not performed.
 
-Current Windows authoritative commit: `89a979ee9ef6a601b2cc3f07803ca8860fd4ca9d`.
+Current Windows authoritative commit: `6f7e8076ba388461c6d6d5bbc3d34712e63ba614`.
 
 ## Scope and source integrity
 
@@ -29,7 +29,7 @@ Current Windows authoritative commit: `89a979ee9ef6a601b2cc3f07803ca8860fd4ca9d`
 | RISC-V `gem5.opt` build | PASS (existing incremental build) |
 | ReuseAwareRP GTest | PASS, 3/3 |
 | CacheBlk lifecycle GTest | PASS, 1/1 |
-| Python runner tests | PASS, 7/7 |
+| Python runner tests | PASS, 11/11 |
 | Real prefetch/eviction artifacts | PASS; unused eviction reconciles with `pfUnused` |
 | Real DRAM histogram artifact | PASS; empty samples are represented explicitly |
 | Real multicore fairness artifact | PASS; solo/shared pairing retained |
