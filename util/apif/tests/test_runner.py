@@ -1,12 +1,14 @@
 import json
+import math
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from util.apif.runner import (_expand, _parse_stats, compute_fairness,
                               diagnose_metrics, histogram_quantiles,
-                              write_report, _experiment_run_id,
+                              write_report, _experiment_run_id, run,
                               _source_identity)
 from util.apif.runner import RunResult
 
@@ -33,6 +35,55 @@ class RunnerTests(unittest.TestCase):
                                   {"c0": 3.0, "c1": 2.0})
         self.assertLess(result["jain_fairness"], 1.0)
         self.assertLess(result["ipc_distribution_fairness"], 1.0)
+
+    def test_fairness_rejects_non_finite_and_zero_inputs(self):
+        result = compute_fairness(
+            {"nan": float("nan"), "inf": float("inf"),
+             "neg_inf": float("-inf"), "zero": 0.0, "ok": 2},
+            {"nan": 1, "inf": 1, "neg_inf": 1, "zero": 1, "ok": 4})
+        self.assertEqual(set(result["invalid_cores"]),
+                         {"nan", "inf", "neg_inf"})
+        self.assertIsNone(result["slowdown"]["zero"])
+        self.assertEqual(result["cores"], ["ok", "zero"])
+        self.assertIsNone(result["slowdown"]["zero"])
+        self.assertEqual(result["normalized_ipc"]["zero"], 0.0)
+        for key in ("weighted_speedup", "harmonic_speedup",
+                    "ipc_distribution_fairness", "jain_fairness"):
+            self.assertTrue(result[key] is None or math.isfinite(result[key]))
+
+    def test_runner_resume_fail_metadata_and_force(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "results"
+            code = ("from pathlib import Path; p=Path(r'{run_dir}'); "
+                    "m=p/'runs.txt'; m.write_text(str(int(m.read_text())+1 "
+                    "if m.exists() else 1)); "
+                    "(p/'stats.txt').write_text('simTicks 10\\nsimInsts 5\\n')")
+            spec = root / "spec.json"
+            spec.write_text(json.dumps({"command": [sys.executable, "-c", code],
+                                        "matrix": {"case": [1]}}), encoding="utf-8")
+            first = run(spec, root, output, resume=False)[0]
+            second = run(spec, root, output, resume=True)[0]
+            self.assertEqual(first.run_id, second.run_id)
+            marker = Path(second.directory) / "runs.txt"
+            self.assertEqual(marker.read_text(), "1")
+            result_path = Path(second.directory) / "result.json"
+            failed = json.loads(result_path.read_text())
+            failed["status"] = "FAIL"
+            result_path.write_text(json.dumps(failed), encoding="utf-8")
+            run(spec, root, output, resume=True)
+            self.assertEqual(marker.read_text(), "2")
+            metadata_path = Path(second.directory) / "metadata.json"
+            metadata = json.loads(metadata_path.read_text())
+            metadata["parameters"]["case"] = 99
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+            run(spec, root, output, resume=True)
+            self.assertEqual(marker.read_text(), "3")
+            (Path(second.directory) / "stats.txt").write_text(
+                "simTicks 999\\nsimInsts 999\\n", encoding="utf-8")
+            run(spec, root, output, resume=False)
+            self.assertEqual(marker.read_text(), "4")
+            self.assertEqual(json.loads(result_path.read_text())["stats"]["simTicks"], 10)
 
     def test_histogram_quantiles_and_empty_histogram(self):
         with tempfile.TemporaryDirectory() as directory:

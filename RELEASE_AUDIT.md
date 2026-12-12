@@ -1,6 +1,6 @@
 # Release Audit
 
-Status: v1.0.0 released; v1.0.1 maintenance update in progress.
+Status: v1.0.2 maintenance release audit.
 
 The authoritative commit and tree are recorded in Git history. Release tags
 are created only after targeted tests and documentation checks pass.
@@ -30,23 +30,23 @@ are created only after targeted tests and documentation checks pass.
 
 | Check | Result |
 |---|---|
-| RISC-V `gem5.opt` build | PASS (existing incremental build) |
-| ReuseAwareRP GTest | PASS, 3/3 |
-| CacheBlk lifecycle GTest | PASS, 3/3 |
-| Python runner tests | PASS, updated count recorded by CI |
+| RISC-V `gem5.opt` build | PASS, clean WSL2 acceptance evidence from v1.0.0; not rerun in v1.0.2 |
+| CacheBlk lifecycle GTest | PASS, 3/3 in the clean WSL2 acceptance run for v1.0.0; not rerun in this Python-only maintenance release |
+| ReuseAwareRP GTest | PASS, 3/3 in the clean WSL2 acceptance run for v1.0.0; not rerun in this Python-only maintenance release |
+| Python runner tests | PASS, 15/15 in the v1.0.2 local run; APIF CI is the release gate |
 | Real prefetch/eviction artifacts | PASS; unused eviction reconciles with `pfUnused` |
 | Real DRAM histogram artifact | PASS; empty samples are represented explicitly |
 | Real multicore fairness artifact | PASS; solo/shared pairing retained |
 | End-to-end demo | PASS; one RISC-V run produced stats, report and diagnostics |
 | Cache invalidation attribution fix | PASS in source review; replacement path is explicit and non-replacement invalidations have a separate counter |
-| CacheBlk move lifecycle fix | PASS in source review and Python-independent test source; compiled GTest requires the unavailable clean-build dependencies |
+| CacheBlk move lifecycle fix | PASS, compiled 3/3 in the clean WSL2 acceptance run; not changed in v1.0.2 |
 | Run identity hardening | PASS, covered by runner tests |
 | Scientific-notation histogram regression | PASS, covered by runner tests and real 54,046-sample stats |
 | Bank×Requestor diagnostic naming | PASS, no core-level claim without mapping |
 | Clean WSL2 RISC-V rebuild | PASS; recorded in release evidence |
 | Full gem5 unit-test suite | NOT RUN (out of scope) |
 | ALL-ISA build | NOT RUN (out of scope) |
-| GitHub push/release | PASS for v1.0.0; v1.0.1 follows this maintenance update |
+| GitHub push/release | PASS for v1.0.1; v1.0.2 is created only after this audit and APIF CI succeed |
 
 ## Reproducibility and known limits
 

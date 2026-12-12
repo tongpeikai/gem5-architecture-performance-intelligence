@@ -40,7 +40,8 @@ an explicit mapping.
 
 ## Evidence boundary
 
-Python tests and real historical stats parsing pass. A fresh RISC-V build and
-compiled C++ GTests in the clean WSL2 clone are BLOCKED because SCons and gtest
-headers are unavailable there; the old dirty WSL2 binary was not reused as
-fresh-build evidence.
+The clean WSL2 RISC-V build and compiled C++ GTests are historical acceptance
+evidence from the v1.0.0 release (`gem5.opt`, CacheBlk 3/3, ReuseAwareRP 3/3).
+This v1.0.2 maintenance release changes only Python, documentation, and CI;
+it intentionally does not repeat the C++ build. The current release evidence
+is the 15/15 Python runner test run, syntax check, diff check, and APIF CI.

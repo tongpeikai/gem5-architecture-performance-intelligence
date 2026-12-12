@@ -167,24 +167,55 @@ def compute_fairness(shared_ipc: dict[str, float], solo_ipc: dict[str, float]) -
     """
     cores = sorted(set(shared_ipc) & set(solo_ipc))
     missing = sorted((set(shared_ipc) | set(solo_ipc)) - set(cores))
-    slowdown = {}
-    invalid = []
+    slowdown: dict[str, float | None] = {}
+    invalid: list[str] = []
+    invalid_values: dict[str, str] = {}
+    shared: dict[str, float] = {}
+    solo: dict[str, float] = {}
     for core in cores:
-        base = float(solo_ipc[core])
-        current = float(shared_ipc[core])
+        try:
+            current = float(shared_ipc[core])
+            base = float(solo_ipc[core])
+        except (TypeError, ValueError):
+            invalid.append(core)
+            invalid_values[core] = "non-numeric"
+            continue
+        if not math.isfinite(current) or not math.isfinite(base):
+            invalid.append(core)
+            invalid_values[core] = "non-finite"
+            continue
+        shared[core] = current
+        solo[core] = base
         if base <= 0 or current < 0:
             invalid.append(core)
+            invalid_values[core] = "solo_non_positive_or_shared_negative"
         else:
-            slowdown[core] = base / current if current else None
-    valid = [c for c in cores if c not in invalid and slowdown[c] is not None]
-    speedups = [shared_ipc[c] / solo_ipc[c] for c in valid]
+            value = base / current if current else None
+            if value is not None and not math.isfinite(value):
+                invalid.append(core)
+                invalid_values[core] = "non-finite-slowdown"
+            else:
+                slowdown[core] = value
+    valid = [c for c in cores if c not in invalid and c in slowdown]
+    speedups = []
+    finite_valid = []
+    for core in valid:
+        speedup = shared[core] / solo[core]
+        if math.isfinite(speedup):
+            speedups.append(speedup)
+            finite_valid.append(core)
+        else:
+            invalid.append(core)
+            invalid_values[core] = "non-finite-speedup"
+    valid = finite_valid
     weighted = sum(speedups) if speedups else None
-    harmonic = len(speedups) / sum(1 / x for x in speedups) if speedups and all(speedups) else None
-    total = sum(shared_ipc[c] for c in valid)
-    squares = sum(shared_ipc[c] ** 2 for c in valid)
+    harmonic = (len(speedups) / sum(1 / x for x in speedups)
+                if speedups and all(speedups) else None)
+    total = sum(shared[c] for c in valid)
+    squares = sum(shared[c] ** 2 for c in valid)
     ipc_distribution = (total * total / (len(valid) * squares)
                         if valid and squares else None)
-    normalized = {c: shared_ipc[c] / solo_ipc[c] for c in valid}
+    normalized = {c: shared[c] / solo[c] for c in valid}
     norm_total = sum(normalized.values())
     norm_squares = sum(value * value for value in normalized.values())
     normalized_jain = (norm_total * norm_total /
@@ -195,7 +226,8 @@ def compute_fairness(shared_ipc: dict[str, float], solo_ipc: dict[str, float]) -
             "ipc_distribution_fairness": ipc_distribution,
             "jain_fairness": normalized_jain,
             "normalized_ipc": normalized,
-            "missing_cores": missing, "invalid_cores": invalid}
+            "missing_cores": missing, "invalid_cores": invalid,
+            "invalid_values": invalid_values}
 
 
 def _load_spec(path: Path) -> dict[str, Any]:
