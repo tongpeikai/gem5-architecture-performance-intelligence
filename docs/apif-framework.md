@@ -1,7 +1,7 @@
 # gem5 Architecture Simulation & Performance Intelligence Framework
 
 This project is an engineering extension of gem5 26.0.0.0. It keeps the
-upstream simulator behavior as the baseline and adds five independently
+upstream simulator behavior as the baseline and adds six independently
 testable capabilities.
 
 ## Architecture
@@ -18,7 +18,7 @@ flowchart TD
   E --> Q[Paired multi-core fairness metrics]
 ```
 
-## Five contributions
+## Six contributions
 
 1. `util/apif/runner.py` records command, source identity, environment, logs,
    strict required statistics, resume state, and machine-readable reports.
@@ -31,9 +31,11 @@ flowchart TD
    missing/invalid cores instead of silently filling values.
 5. `src/mem/dram_interface.*` adds bounded Bank×Requestor vectors and 32-bucket
    queue/service/total latency histograms without changing DRAM scheduling.
-6. `BaseCache::invalidateBlock` attributes valid-block invalidations using
-   shared Cache Block source and demand-use metadata. The runner combines
-   these cache, prefetch, DRAM, and requestor fields into diagnostics.
+6. `BaseCache::invalidateBlock` and CacheBlk lifecycle metadata provide
+   **Cache Eviction Attribution & Demand-Reuse Tracking**, distinguishing
+   replacement from other invalidations and preserving demand-use state.
+   The runner combines these cache, prefetch, DRAM, and requestor fields into
+   diagnostics.
 
 ## Integrated diagnostics
 

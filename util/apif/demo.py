@@ -17,6 +17,8 @@ def main() -> int:
     parser.add_argument("--mode", type=int, default=0, choices=range(5))
     parser.add_argument("--prefetch", action="store_true")
     parser.add_argument("--maxinsts", type=int, default=300000)
+    parser.add_argument("--force", "--no-resume", action="store_true",
+                        help="ignore cached successful results and rerun")
     args = parser.parse_args()
     gem5 = args.gem5 if args.gem5.is_absolute() else args.root / args.gem5
     command = [str(gem5), "--outdir={run_dir}", "configs/apif_cache_se.py",
@@ -32,7 +34,7 @@ def main() -> int:
                            "maxinsts": args.maxinsts},
             "matrix": {"policy": [args.policy], "mode": [args.mode]}}
     results = run(spec_path=_write_ephemeral_spec(spec, args.output),
-                  root=args.root, output=args.output)
+                  root=args.root, output=args.output, resume=not args.force)
     write_report(results, args.output)
     write_diagnostic_report(results, args.output)
     return 0 if all(item.status == "PASS" for item in results) else 1

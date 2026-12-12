@@ -38,3 +38,7 @@ configs/dram/lowp_sweep.cfg
 .vscode
 typings
 .DS_Store
+artifacts/
+.venv/
+.pytest_cache/
+.mypy_cache/

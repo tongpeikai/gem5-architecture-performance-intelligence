@@ -1,0 +1,23 @@
+name: APIF CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python syntax check
+        run: python -m py_compile util/apif/runner.py util/apif/demo.py
+      - name: Runner unit tests
+        run: PYTHONPATH=. python -m unittest discover -s util/apif/tests -v

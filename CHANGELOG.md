@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.1 - Maintenance release
+
+- Hardened runner source identity, recursive untracked-file hashing, resume
+  validation, force reruns, finite-stat handling, and histogram sample checks.
+- Distinguished raw IPC Distribution Fairness from normalized Jain fairness.
+- Corrected six-contribution documentation and release audit status.
+- Added a lightweight project-specific GitHub Actions workflow.
+
 ## Architecture Simulation & Performance Intelligence Framework
 
 ### Current snapshot

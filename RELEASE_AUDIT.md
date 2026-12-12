@@ -1,14 +1,17 @@
 # Release Audit
 
-Status: final independent-audit fixes applied; public release and GitHub push were not performed.
+Status: v1.0.0 released; v1.0.1 maintenance update in progress.
 
-The authoritative commit and tree are recorded in the accompanying Git audit
-material; this document intentionally avoids duplicating a mutable hash.
+The authoritative commit and tree are recorded in Git history. Release tags
+are created only after targeted tests and documentation checks pass.
 
 ## Scope and source integrity
 
 - The repository is a gem5 26.0.0.0-based tree with local APIF extensions.
-- No Git remote is configured, so an upstream URL and canonical upstream commit are not asserted. The local history keeps the imported snapshot and subsequent project commits; no upstream commit was fabricated.
+- The project remote is the public repository
+  `tongpeikai/gem5-architecture-performance-intelligence`. The exact imported
+  upstream commit is not asserted because it was not independently confirmed;
+  no upstream commit was fabricated.
 - `LICENSE`, `COPYING`, the original gem5 README content, and source copyright headers remain present.
 - No third-party dataset or generated benchmark binary is required by the checked-in runner.
 
@@ -29,8 +32,8 @@ material; this document intentionally avoids duplicating a mutable hash.
 |---|---|
 | RISC-V `gem5.opt` build | PASS (existing incremental build) |
 | ReuseAwareRP GTest | PASS, 3/3 |
-| CacheBlk lifecycle GTest | PASS, 1/1 |
-| Python runner tests | PASS, 11/11 |
+| CacheBlk lifecycle GTest | PASS, 3/3 |
+| Python runner tests | PASS, updated count recorded by CI |
 | Real prefetch/eviction artifacts | PASS; unused eviction reconciles with `pfUnused` |
 | Real DRAM histogram artifact | PASS; empty samples are represented explicitly |
 | Real multicore fairness artifact | PASS; solo/shared pairing retained |
@@ -40,10 +43,10 @@ material; this document intentionally avoids duplicating a mutable hash.
 | Run identity hardening | PASS, covered by runner tests |
 | Scientific-notation histogram regression | PASS, covered by runner tests and real 54,046-sample stats |
 | Bank×Requestor diagnostic naming | PASS, no core-level claim without mapping |
-| Clean WSL2 RISC-V rebuild | BLOCKED; `scons`/`SCons` unavailable and sudo requires a password |
+| Clean WSL2 RISC-V rebuild | PASS; recorded in release evidence |
 | Full gem5 unit-test suite | NOT RUN (out of scope) |
 | ALL-ISA build | NOT RUN (out of scope) |
-| GitHub push/release | NOT RUN (explicitly deferred) |
+| GitHub push/release | PASS for v1.0.0; v1.0.1 follows this maintenance update |
 
 ## Reproducibility and known limits
 

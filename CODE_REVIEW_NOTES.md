@@ -19,11 +19,18 @@ is invalidated by the existing lifecycle path.
 ## Experiment identity
 
 The runner hashes effective parameters, the rendered command template, Git
-commit/dirty diff, relevant untracked files, and existing command input files.
-The demo includes prefetch and `maxinsts` in effective parameters. `--force` is
-an alias for `--no-resume`.
+commit and `git diff HEAD --binary` (covering staged and unstaged changes),
+recursive relevant untracked files, and existing command input files. Resume
+also verifies metadata and PASS status. The demo includes prefetch and
+`maxinsts` in effective parameters and passes `--force`/`--no-resume` through
+to the runner.
 
 ## Histogram and diagnostics
+
+`compute_fairness` uses solo IPC as the slowdown denominator. Raw shared IPC
+is reported as `IPC Distribution Fairness`; normalized Shared IPC / Solo IPC
+is reported as `Jain Fairness Index`. Missing, zero, negative, and non-finite
+inputs are not silently converted into a score.
 
 Histogram parsing accepts decimal and scientific-notation boundaries, checks
 quantile bounds, preserves empty samples, and exposes P50/P95/P99 as bounded

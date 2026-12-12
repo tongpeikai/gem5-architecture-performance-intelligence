@@ -17,6 +17,28 @@ reproducible Cache, Prefetch, DRAM, and multi-core performance analysis. The
 project scope, source map, commands, test evidence, and known limitations are
 documented in [docs/apif-framework.md](docs/apif-framework.md).
 
+### Six independent contributions
+
+1. Reproducible experiment runner with source/config identity, resume safety,
+   CSV/JSON/Markdown reports, and rule-based diagnostics.
+2. Prefetch lifecycle analysis covering fill, demand use, lead time, residence,
+   useful/unused classification, and paired prefetch experiments.
+3. `ReuseAwareRP`, a demand/prefetch-aware cache replacement policy with
+   deterministic victim selection.
+4. Paired multicore resource competition and fairness analysis using solo IPC
+   denominators, slowdown, weighted/harmonic speedup, and normalized Jain
+   fairness.
+5. DRAM Bank×Requestor latency diagnostics with bounded queue/service/total
+   latency histograms and bucket-midpoint percentiles.
+6. **Cache Eviction Attribution & Demand-Reuse Tracking**, distinguishing
+   replacement eviction from flush/coherence invalidation and preserving block
+   reuse metadata.
+
+This is an engineering project for resumes, internships, and technical
+interviews. Results are gem5 simulations, not silicon measurements.
+
+[![APIF CI](https://github.com/tongpeikai/gem5-architecture-performance-intelligence/actions/workflows/apif-ci.yml/badge.svg)](https://github.com/tongpeikai/gem5-architecture-performance-intelligence/actions/workflows/apif-ci.yml)
+
 The maintained RISC-V entry points are:
 
 - `util/apif/runner.py` — experiment execution and report generation.

@@ -12,6 +12,7 @@ import csv
 import hashlib
 import itertools
 import json
+import math
 import os
 import platform
 import shlex
@@ -124,8 +125,13 @@ def histogram_quantiles(path: Path, prefix: str,
         if not 0 < quantile <= 1:
             raise ValueError("quantiles must be greater than 0 and at most 1")
     buckets: list[tuple[float, float | None, float]] = []
+    declared_samples: float | None = None
     pattern = re.compile(rf"{re.escape(prefix)}::({_HIST_NUMBER})-({_HIST_NUMBER}|inf)\s+({_HIST_NUMBER})")
+    samples_pattern = re.compile(rf"{re.escape(prefix)}::samples\s+({_HIST_NUMBER})")
     for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
+        samples_match = samples_pattern.search(line)
+        if samples_match:
+            declared_samples = float(samples_match.group(1))
         match = pattern.search(line)
         if match:
             low_text, high_text, count_text = match.groups()
@@ -146,6 +152,9 @@ def histogram_quantiles(path: Path, prefix: str,
                 result[name] = low if high is None else (low + high) / 2
                 break
     result["samples"] = total
+    result["declared_samples"] = declared_samples
+    result["bucket_sample_mismatch"] = (
+        declared_samples is not None and declared_samples != total)
     result["estimate_basis"] = "Bucket Midpoint Estimate"
     return result
 
@@ -173,9 +182,19 @@ def compute_fairness(shared_ipc: dict[str, float], solo_ipc: dict[str, float]) -
     harmonic = len(speedups) / sum(1 / x for x in speedups) if speedups and all(speedups) else None
     total = sum(shared_ipc[c] for c in valid)
     squares = sum(shared_ipc[c] ** 2 for c in valid)
-    jain = total * total / (len(valid) * squares) if valid and squares else None
+    ipc_distribution = (total * total / (len(valid) * squares)
+                        if valid and squares else None)
+    normalized = {c: shared_ipc[c] / solo_ipc[c] for c in valid}
+    norm_total = sum(normalized.values())
+    norm_squares = sum(value * value for value in normalized.values())
+    normalized_jain = (norm_total * norm_total /
+                       (len(normalized) * norm_squares)
+                       if normalized and norm_squares else None)
     return {"cores": valid, "slowdown": slowdown, "weighted_speedup": weighted,
-            "harmonic_speedup": harmonic, "jain_fairness": jain,
+            "harmonic_speedup": harmonic,
+            "ipc_distribution_fairness": ipc_distribution,
+            "jain_fairness": normalized_jain,
+            "normalized_ipc": normalized,
             "missing_cores": missing, "invalid_cores": invalid}
 
 
@@ -227,7 +246,9 @@ def _parse_stats(path: Path) -> tuple[dict[str, float], list[str]]:
         if len(fields) < 2 or fields[0].startswith("-"):
             continue
         try:
-            values[fields[0]] = float(fields[1])
+            value = float(fields[1])
+            if math.isfinite(value):
+                values[fields[0]] = value
         except ValueError:
             continue
     missing = [name for name in REQUIRED_STATS if name not in values]
@@ -250,13 +271,17 @@ def _source_identity(root: Path) -> dict[str, Any]:
             ["git", "rev-parse", "HEAD"], cwd=root, text=True
         ).strip()
         status = subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True)
-        diff = subprocess.check_output(["git", "diff", "--binary"], cwd=root)
+        diff = subprocess.check_output(["git", "diff", "HEAD", "--binary"], cwd=root)
         untracked = {}
         for line in status.splitlines():
             if line.startswith("?? "):
                 path = root / line[3:]
                 if path.is_file():
                     untracked[str(path.relative_to(root))] = _sha256(path)
+                elif path.is_dir():
+                    for child in sorted(path.rglob("*")):
+                        if child.is_file():
+                            untracked[str(child.relative_to(root))] = _sha256(child)
         diff_hash = hashlib.sha256(diff).hexdigest()
     except (OSError, subprocess.CalledProcessError):
         commit, status, diff_hash, untracked = None, "", None, {}
@@ -317,9 +342,23 @@ def run(spec_path: Path, root: Path, output: Path, resume: bool = True) -> list[
         identity["input_sha256"] = _input_hashes(root, template)
         run_dir = output / run_id
         result_file = run_dir / "result.json"
+        expected_command = [str(arg).format(**{**params, "run_dir": str(run_dir)})
+                            for arg in command]
         if resume and result_file.exists():
-            results.append(RunResult(**json.loads(result_file.read_text())))
-            continue
+            try:
+                cached = json.loads(result_file.read_text())
+                metadata = json.loads((run_dir / "metadata.json").read_text())
+                if (cached.get("status") == "PASS" and
+                        metadata.get("parameters") == params and
+                        metadata.get("command") == expected_command and
+                        metadata.get("source") == identity):
+                    results.append(RunResult(**cached))
+                    continue
+            except (OSError, TypeError, ValueError, json.JSONDecodeError):
+                pass
+        if not resume or result_file.exists():
+            for stale in ("result.json", "stats.txt", "config.ini", "config.json"):
+                (run_dir / stale).unlink(missing_ok=True)
         run_dir.mkdir(parents=True, exist_ok=True)
         render_params = {**params, "run_dir": str(run_dir)}
         rendered = [str(arg).format(**render_params) for arg in command]
@@ -333,11 +372,15 @@ def run(spec_path: Path, root: Path, output: Path, resume: bool = True) -> list[
         with (run_dir / "stdout.log").open("w", encoding="utf-8") as stdout, (run_dir / "stderr.log").open("w", encoding="utf-8") as stderr:
             completed = subprocess.run(rendered, cwd=root, stdout=stdout, stderr=stderr, text=True)
         stats, missing = _parse_stats(run_dir / "stats.txt")
+        histogram_mismatch = False
         for prefix in ("queueDelayHist", "serviceDelayHist", "totalLatencyHist"):
-            for key, value in histogram_quantiles(run_dir / "stats.txt", prefix).items():
+            histogram = histogram_quantiles(run_dir / "stats.txt", prefix)
+            histogram_mismatch |= bool(histogram.get("bucket_sample_mismatch"))
+            for key, value in histogram.items():
                 if isinstance(value, (int, float)):
                     stats[f"derived.{prefix}.{key}"] = float(value)
-        status = "PASS" if completed.returncode == 0 and not missing else "FAIL"
+        status = ("PASS" if completed.returncode == 0 and not missing and
+                  not histogram_mismatch else "FAIL")
         result = RunResult(run_id, status, params, completed.returncode, stats, missing, str(run_dir))
         result_file.write_text(json.dumps(result.as_dict(), indent=2), encoding="utf-8")
         (run_dir / "timing.json").write_text(json.dumps({"seconds": time.time() - start}, indent=2), encoding="utf-8")

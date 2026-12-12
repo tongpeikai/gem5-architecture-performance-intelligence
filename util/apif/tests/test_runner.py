@@ -6,7 +6,8 @@ from pathlib import Path
 
 from util.apif.runner import (_expand, _parse_stats, compute_fairness,
                               diagnose_metrics, histogram_quantiles,
-                              write_report, _experiment_run_id)
+                              write_report, _experiment_run_id,
+                              _source_identity)
 from util.apif.runner import RunResult
 
 
@@ -16,18 +17,28 @@ class RunnerTests(unittest.TestCase):
         result = compute_fairness({"c0": 2.0, "c1": 1.0}, {"c0": 4.0, "c1": 2.0})
         self.assertEqual(result["slowdown"], {"c0": 2.0, "c1": 2.0})
         self.assertAlmostEqual(result["weighted_speedup"], 1.0)
-        self.assertAlmostEqual(result["jain_fairness"], 0.9)
+        self.assertAlmostEqual(result["ipc_distribution_fairness"], 0.9)
+        self.assertAlmostEqual(result["jain_fairness"], 1.0)
+        self.assertEqual(result["normalized_ipc"], {"c0": 0.5, "c1": 0.5})
 
     def test_fairness_reports_missing_and_zero_denominator(self):
         result = compute_fairness({"c0": 1.0, "c1": 2.0}, {"c0": 0.0})
         self.assertEqual(result["missing_cores"], ["c1"])
         self.assertEqual(result["invalid_cores"], ["c0"])
         self.assertIsNone(result["weighted_speedup"])
+        self.assertIsNone(result["jain_fairness"])
+
+    def test_fairness_distinguishes_distribution_from_normalized_fairness(self):
+        result = compute_fairness({"c0": 3.0, "c1": 1.0},
+                                  {"c0": 3.0, "c1": 2.0})
+        self.assertLess(result["jain_fairness"], 1.0)
+        self.assertLess(result["ipc_distribution_fairness"], 1.0)
 
     def test_histogram_quantiles_and_empty_histogram(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "stats.txt"
             path.write_text(
+                "dram.queueDelayHist::samples 10\n"
                 "dram.queueDelayHist::0-9 2\n"
                 "dram.queueDelayHist::10-19 6\n"
                 "dram.queueDelayHist::20-29 2\n",
@@ -35,6 +46,7 @@ class RunnerTests(unittest.TestCase):
             )
             result = histogram_quantiles(path, "dram.queueDelayHist")
             self.assertEqual(result["samples"], 10)
+            self.assertFalse(result["bucket_sample_mismatch"])
             self.assertEqual(result["p50"], 14.5)
             empty = histogram_quantiles(Path(directory) / "missing", "x")
             self.assertIsNone(empty["p50"])
@@ -49,6 +61,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(result["samples"], 4)
             self.assertEqual(result["estimate_basis"], "Bucket Midpoint Estimate")
             self.assertEqual(result["p99"], 8.38861e+06)
+            self.assertIsNone(result["declared_samples"])
             with self.assertRaises(ValueError):
                 histogram_quantiles(path, "dram.totalLatencyHist", (0.0,))
 
@@ -105,6 +118,27 @@ class RunnerTests(unittest.TestCase):
             source.write_bytes(b"two")
             second = _experiment_run_id(root, params, command)
             self.assertNotEqual(first, second)
+
+    def test_source_identity_covers_staged_and_recursive_untracked_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "audit@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "audit"], cwd=root, check=True)
+            tracked = root / "tracked.txt"
+            tracked.write_text("base", encoding="utf-8")
+            subprocess.run(["git", "add", "tracked.txt"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=root, check=True)
+            tracked.write_text("staged", encoding="utf-8")
+            nested = root / "new" / "nested.txt"
+            nested.parent.mkdir()
+            nested.write_text("untracked", encoding="utf-8")
+            subprocess.run(["git", "add", "tracked.txt"], cwd=root, check=True)
+            identity = _source_identity(root)
+            self.assertTrue(identity["git_dirty"])
+            self.assertTrue(identity["git_diff_sha256"])
+            self.assertTrue(any(path.replace("\\", "/") == "new/nested.txt"
+                                for path in identity["untracked_sha256"]))
 
     def test_matrix_expansion(self):
         self.assertEqual(len(_expand({"matrix": {"cache": ["lru", "brrip"], "pf": [0, 1]}})), 4)
