@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.0.3 - Final maintenance release
+
+- Made fairness aggregation numerically stable for extreme IPC values,
+  overflow-prone sums, tiny denominators, and non-finite inputs.
+- Suppressed expected Git lookup noise for non-Git temporary test roots while
+  preserving real Git command failures.
+- Added extreme-value regression coverage and refreshed final audit wording.
+
+## v1.0.2 - Maintenance release
+
+- Hardened `compute_fairness` with float conversion, finite-value validation,
+  explicit invalid-core reporting, and well-defined shared/solo zero handling.
+- Added regression coverage for NaN/Inf, zero IPC, resume, metadata mismatch,
+  failed-result reruns, and force reruns.
+- Upgraded the project CI actions and corrected release audit evidence wording.
+
 ## v1.0.1 - Maintenance release
 
 - Hardened runner source identity, recursive untracked-file hashing, resume

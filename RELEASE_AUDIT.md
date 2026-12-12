@@ -1,6 +1,6 @@
 # Release Audit
 
-Status: v1.0.2 maintenance release audit.
+Status: v1.0.3 final maintenance release audit.
 
 The authoritative commit and tree are recorded in Git history. Release tags
 are created only after targeted tests and documentation checks pass.
@@ -33,7 +33,7 @@ are created only after targeted tests and documentation checks pass.
 | RISC-V `gem5.opt` build | PASS, clean WSL2 acceptance evidence from v1.0.0; not rerun in v1.0.2 |
 | CacheBlk lifecycle GTest | PASS, 3/3 in the clean WSL2 acceptance run for v1.0.0; not rerun in this Python-only maintenance release |
 | ReuseAwareRP GTest | PASS, 3/3 in the clean WSL2 acceptance run for v1.0.0; not rerun in this Python-only maintenance release |
-| Python runner tests | PASS, 15/15 in the v1.0.2 local run; APIF CI is the release gate |
+| Python runner tests | PASS, 16/16 in the v1.0.3 local run; APIF CI is the release gate |
 | Real prefetch/eviction artifacts | PASS; unused eviction reconciles with `pfUnused` |
 | Real DRAM histogram artifact | PASS; empty samples are represented explicitly |
 | Real multicore fairness artifact | PASS; solo/shared pairing retained |
@@ -46,7 +46,7 @@ are created only after targeted tests and documentation checks pass.
 | Clean WSL2 RISC-V rebuild | PASS; recorded in release evidence |
 | Full gem5 unit-test suite | NOT RUN (out of scope) |
 | ALL-ISA build | NOT RUN (out of scope) |
-| GitHub push/release | PASS for v1.0.1; v1.0.2 is created only after this audit and APIF CI succeed |
+| GitHub push/release | PASS for v1.0.2; v1.0.3 is created only after this audit and APIF CI succeed |
 
 ## Reproducibility and known limits
 

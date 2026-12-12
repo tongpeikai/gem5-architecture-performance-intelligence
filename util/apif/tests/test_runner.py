@@ -51,6 +51,25 @@ class RunnerTests(unittest.TestCase):
                     "ipc_distribution_fairness", "jain_fairness"):
             self.assertTrue(result[key] is None or math.isfinite(result[key]))
 
+    def test_fairness_extreme_values_remain_finite_or_none(self):
+        extreme = compute_fairness(
+            {"c0": 1e308, "c1": 1e308},
+            {"c0": 1.0, "c1": 1.0})
+        overflow = compute_fairness(
+            {f"c{i}": 1e308 for i in range(4)},
+            {f"c{i}": 1.0 for i in range(4)})
+        tiny = compute_fairness({"c0": 1.0}, {"c0": 1e-320})
+        for result in (extreme, overflow, tiny):
+            for key in ("weighted_speedup", "harmonic_speedup",
+                        "ipc_distribution_fairness", "jain_fairness"):
+                value = result[key]
+                self.assertTrue(value is None or math.isfinite(value),
+                                (key, value))
+            for value in result["slowdown"].values():
+                self.assertTrue(value is None or math.isfinite(value), value)
+        self.assertEqual(extreme["ipc_distribution_fairness"], 1.0)
+        self.assertEqual(extreme["jain_fairness"], 1.0)
+
     def test_runner_resume_fail_metadata_and_force(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

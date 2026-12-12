@@ -208,19 +208,77 @@ def compute_fairness(shared_ipc: dict[str, float], solo_ipc: dict[str, float]) -
             invalid.append(core)
             invalid_values[core] = "non-finite-speedup"
     valid = finite_valid
-    weighted = sum(speedups) if speedups else None
-    harmonic = (len(speedups) / sum(1 / x for x in speedups)
-                if speedups and all(speedups) else None)
-    total = sum(shared[c] for c in valid)
-    squares = sum(shared[c] ** 2 for c in valid)
-    ipc_distribution = (total * total / (len(valid) * squares)
-                        if valid and squares else None)
-    normalized = {c: shared[c] / solo[c] for c in valid}
-    norm_total = sum(normalized.values())
-    norm_squares = sum(value * value for value in normalized.values())
-    normalized_jain = (norm_total * norm_total /
-                       (len(normalized) * norm_squares)
-                       if normalized and norm_squares else None)
+    try:
+        weighted = math.fsum(speedups) if speedups else None
+    except (OverflowError, ValueError):
+        weighted = None
+
+    if speedups and all(value > 0 for value in speedups):
+        minimum = min(speedups)
+        try:
+            reciprocal_sum = math.fsum(minimum / value for value in speedups)
+            harmonic = (len(speedups) * minimum / reciprocal_sum
+                        if reciprocal_sum and math.isfinite(reciprocal_sum)
+                        else None)
+        except (OverflowError, ValueError, ZeroDivisionError):
+            harmonic = None
+    else:
+        harmonic = None
+
+    shared_values = [shared[c] for c in valid]
+    shared_scale = max((abs(value) for value in shared_values), default=0.0)
+    if shared_scale:
+        scaled_shared = [value / shared_scale for value in shared_values]
+        try:
+            scaled_total = math.fsum(scaled_shared)
+            scaled_squares = math.fsum(value * value for value in scaled_shared)
+            ipc_distribution = (scaled_total * scaled_total /
+                                (len(scaled_shared) * scaled_squares)
+                                if scaled_squares else None)
+        except (OverflowError, ValueError, ZeroDivisionError):
+            ipc_distribution = None
+    else:
+        ipc_distribution = None
+
+    normalized = {}
+    for core in valid:
+        try:
+            value = shared[core] / solo[core]
+        except (OverflowError, ValueError, ZeroDivisionError):
+            value = None
+        if value is None or not math.isfinite(value):
+            invalid.append(core)
+            invalid_values[core] = "non-finite-normalized-ipc"
+        else:
+            normalized[core] = value
+    valid = [core for core in valid if core in normalized]
+    normalized_values = list(normalized.values())
+    normalized_scale = max((abs(value) for value in normalized_values), default=0.0)
+    if normalized_scale:
+        scaled_normalized = [value / normalized_scale for value in normalized_values]
+        try:
+            norm_total = math.fsum(scaled_normalized)
+            norm_squares = math.fsum(value * value for value in scaled_normalized)
+            normalized_jain = (norm_total * norm_total /
+                               (len(scaled_normalized) * norm_squares)
+                               if norm_squares else None)
+        except (OverflowError, ValueError, ZeroDivisionError):
+            normalized_jain = None
+    else:
+        normalized_jain = None
+    for name, value in (("weighted_speedup", weighted),
+                        ("harmonic_speedup", harmonic),
+                        ("ipc_distribution_fairness", ipc_distribution),
+                        ("jain_fairness", normalized_jain)):
+        if value is not None and not math.isfinite(value):
+            if name == "weighted_speedup":
+                weighted = None
+            elif name == "harmonic_speedup":
+                harmonic = None
+            elif name == "ipc_distribution_fairness":
+                ipc_distribution = None
+            else:
+                normalized_jain = None
     return {"cores": valid, "slowdown": slowdown, "weighted_speedup": weighted,
             "harmonic_speedup": harmonic,
             "ipc_distribution_fairness": ipc_distribution,
@@ -299,6 +357,14 @@ def _sha256(path: Path) -> str:
 
 def _source_identity(root: Path) -> dict[str, Any]:
     try:
+        subprocess.check_output(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=root, text=True, stderr=subprocess.DEVNULL,
+        )
+    except subprocess.CalledProcessError:
+        return {"git_commit": None, "git_dirty": False,
+                "git_diff_sha256": None, "untracked_sha256": {}}
+    try:
         commit = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=root, text=True
         ).strip()
@@ -315,8 +381,8 @@ def _source_identity(root: Path) -> dict[str, Any]:
                         if child.is_file():
                             untracked[str(child.relative_to(root))] = _sha256(child)
         diff_hash = hashlib.sha256(diff).hexdigest()
-    except (OSError, subprocess.CalledProcessError):
-        commit, status, diff_hash, untracked = None, "", None, {}
+    except OSError:
+        raise
     return {"git_commit": commit, "git_dirty": bool(status),
             "git_diff_sha256": diff_hash, "untracked_sha256": untracked}
 
